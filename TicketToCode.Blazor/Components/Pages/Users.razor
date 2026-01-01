@@ -1,0 +1,230 @@
+@page "/admin/users"
+@rendermode InteractiveServer
+@inject IApiService ApiService
+@inject AuthStateService AuthState
+@inject NavigationManager Navigation
+
+<PageTitle>User Management - TicketToCode</PageTitle>
+
+@if (!AuthState.IsAdmin)
+{
+    <div class="container mt-4">
+        <div class="alert alert-warning">
+            <h4>Access Denied</h4>
+            <p>You must be an administrator to manage users.</p>
+            <a class="btn btn-primary" href="/">Go Home</a>
+        </div>
+    </div>
+}
+else
+{
+    <div class="container mt-4">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h2>User Management</h2>
+            <button class="btn btn-outline-secondary" @onclick="LoadUsers" disabled="@isLoading">
+                @if (isLoading)
+                {
+                    <span class="spinner-border spinner-border-sm me-2"></span>
+                }
+                Refresh
+            </button>
+        </div>
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="alert alert-danger" role="alert">@errorMessage</div>
+        }
+
+        @if (isLoading)
+        {
+            <div class="text-center py-4">
+                <div class="spinner-border" role="status"></div>
+            </div>
+        }
+        else if (users.Count == 0)
+        {
+            <div class="alert alert-info">No users found.</div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-striped align-middle">
+                    <thead>
+                        <tr>
+                            <th>Username</th>
+                            <th>Role</th>
+                            <th>Created</th>
+                            <th style="width: 220px;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var u in users)
+                        {
+                            var isEditing = editingUserId == u.Id;
+                            <tr>
+                                <td>
+                                    @if (isEditing)
+                                    {
+                                        <input class="form-control" @bind="editModel.Username" />
+                                    }
+                                    else
+                                    {
+                                        <span>@u.Username</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (isEditing)
+                                    {
+                                        <select class="form-select" @bind="editModel.Role">
+                                            <option value="Admin">Admin</option>
+                                            <option value="User">User</option>
+                                        </select>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge @(u.Role == "Admin" ? "bg-primary" : "bg-secondary")">@u.Role</span>
+                                    }
+                                </td>
+                                <td>@u.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
+                                <td>
+                                    @if (isEditing)
+                                    {
+                                        <div class="d-flex gap-2">
+                                            <input type="password" class="form-control" placeholder="New password (optional)" @bind="editModel.Password" />
+                                            <button class="btn btn-success btn-sm" @onclick="() => SaveUser(u.Id)">Save</button>
+                                            <button class="btn btn-outline-secondary btn-sm" @onclick="CancelEdit">Cancel</button>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="d-flex gap-2">
+                                            <button class="btn btn-outline-primary btn-sm" @onclick="() => StartEdit(u)">Edit</button>
+                                            <button class="btn btn-outline-danger btn-sm" @onclick="() => ConfirmDelete(u.Id)" disabled="@IsSelf(u.Username)">Delete</button>
+                                        </div>
+                                        @if (pendingDeleteId == u.Id)
+                                        {
+                                            <div class="mt-2">
+                                                <div class="alert alert-warning p-2 mb-0">
+                                                    <div class="d-flex justify-content-between align-items-center">
+                                                        <span>Delete <strong>@u.Username</strong>?</span>
+                                                        <div class="d-flex gap-2">
+                                                            <button class="btn btn-danger btn-sm" @onclick="() => DeleteUser(u.Id)">Yes</button>
+                                                            <button class="btn btn-outline-secondary btn-sm" @onclick="CancelDelete">No</button>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        }
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private List<UserDto> users = new();
+    private string? errorMessage;
+    private bool isLoading = true;
+    private int? editingUserId;
+    private int? pendingDeleteId;
+
+    private EditUserModel editModel = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadUsers();
+    }
+
+    private async Task LoadUsers()
+    {
+        errorMessage = null;
+        isLoading = true;
+        try
+        {
+            users = await ApiService.GetUsersAsync();
+        }
+        catch
+        {
+            errorMessage = "Failed to load users.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void StartEdit(UserDto u)
+    {
+        editingUserId = u.Id;
+        pendingDeleteId = null;
+        editModel = new EditUserModel
+        {
+            Username = u.Username,
+            Role = u.Role,
+            Password = string.Empty
+        };
+    }
+
+    private void CancelEdit()
+    {
+        editingUserId = null;
+        editModel = new EditUserModel();
+    }
+
+    private bool IsSelf(string username) => string.Equals(username, AuthState.Username, StringComparison.OrdinalIgnoreCase);
+
+    private void ConfirmDelete(int id)
+    {
+        pendingDeleteId = id;
+        editingUserId = null;
+    }
+
+    private void CancelDelete()
+    {
+        pendingDeleteId = null;
+    }
+
+    private async Task SaveUser(int id)
+    {
+        if (editingUserId != id) return;
+
+        var req = new UpdateUserRequest(editModel.Username, editModel.Role, string.IsNullOrWhiteSpace(editModel.Password) ? null : editModel.Password);
+        var ok = await ApiService.UpdateUserAsync(id, req);
+        if (!ok)
+        {
+            errorMessage = "Failed to update user.";
+            return;
+        }
+
+        await LoadUsers();
+        editingUserId = null;
+        editModel = new EditUserModel();
+    }
+
+    private async Task DeleteUser(int id)
+    {
+        if (pendingDeleteId != id) return;
+
+        var ok = await ApiService.DeleteUserAsync(id);
+        if (!ok)
+        {
+            errorMessage = "Failed to delete user.";
+            return;
+        }
+
+        pendingDeleteId = null;
+        await LoadUsers();
+    }
+
+    private class EditUserModel
+    {
+        public string Username { get; set; } = string.Empty;
+        public string Role { get; set; } = "User";
+        public string Password { get; set; } = string.Empty;
+    }
+}

@@ -1,0 +1,268 @@
+@page "/events"
+@rendermode InteractiveServer
+@inject IApiService ApiService
+@inject AuthStateService AuthState
+@inject NavigationManager Navigation
+
+<PageTitle>Events - TicketToCode</PageTitle>
+
+@if (!AuthState.IsAuthenticated)
+{
+    <div class="container mt-5">
+        <div class="alert alert-warning">
+            <h4><i class="bi bi-lock"></i> Login Required</h4>
+            <p>You need to be logged in to view events.</p>
+            <a href="/login" class="btn btn-primary">Login</a>
+            <a href="/register" class="btn btn-outline-secondary ms-2">Register</a>
+        </div>
+    </div>
+}
+else
+{
+    <div class="container mt-4">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h2>Events</h2>
+            @if (AuthState.IsAdmin)
+            {
+                <a href="/events/create" class="btn btn-primary">
+                    <i class="bi bi-plus-circle"></i> Create New Event
+                </a>
+            }
+        </div>
+
+        <!-- Search and Filter Section -->
+        <div class="card mb-4">
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label">Search</label>
+                        <input type="text" class="form-control" placeholder="Search events..." @bind="searchTerm"
+                            @bind:event="oninput" @onkeyup="FilterEvents" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Event Type</label>
+                        <select class="form-select" @bind="selectedType" @bind:after="FilterEvents">
+                            <option value="">All Types</option>
+                            <option value="Concert">🎵 Concert</option>
+                            <option value="Festival">🎪 Festival</option>
+                            <option value="Theatre">🎭 Theatre</option>
+                            <option value="Other">📅 Other</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Sort By</label>
+                        <select class="form-select" @bind="sortBy" @bind:after="FilterEvents">
+                            <option value="date">Date (Soonest)</option>
+                            <option value="date-desc">Date (Latest)</option>
+                            <option value="name">Name (A-Z)</option>
+                            <option value="name-desc">Name (Z-A)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2 d-flex align-items-end">
+                        <button class="btn btn-outline-secondary w-100" @onclick="ClearFilters">
+                            Clear Filters
+                        </button>
+                    </div>
+                </div>
+                <div class="row mt-3">
+                    <div class="col-12">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" id="showUpcoming" @bind="showOnlyUpcoming"
+                                @bind:after="FilterEvents">
+                            <label class="form-check-label" for="showUpcoming">
+                                Show only upcoming events
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Results count -->
+        @if (!isLoading && filteredEvents != null)
+        {
+            <p class="text-muted mb-3">
+                Showing @filteredEvents.Count of @(events?.Count ?? 0) events
+                @if (!string.IsNullOrEmpty(searchTerm))
+                {
+                    <span> matching "<strong>@searchTerm</strong>"</span>
+                }
+            </p>
+        }
+
+        @if (isLoading)
+        {
+            <div class="text-center">
+                <div class="spinner-border" role="status">
+                    <span class="visually-hidden">Loading...</span>
+                </div>
+            </div>
+        }
+        else if (filteredEvents == null || !filteredEvents.Any())
+        {
+            <div class="alert alert-info">
+                <h4>No events found</h4>
+                <p>
+                    @if (!string.IsNullOrEmpty(searchTerm) || !string.IsNullOrEmpty(selectedType) || showOnlyUpcoming)
+                    {
+                        <span>No events match your search criteria. Try adjusting your filters.</span>
+                    }
+                    else
+                    {
+                        <span>There are no events available at the moment.</span>
+                    }
+                </p>
+            </div>
+        }
+        else
+        {
+            <div class="row">
+                @foreach (var evt in filteredEvents)
+                {
+                    <div class="col-md-6 col-lg-4 mb-4">
+                        <div
+                            class="card h-100 shadow-sm event-card @(evt.Start < DateTime.Now ? "border-secondary opacity-75" : "")">
+                            @if (evt.Start < DateTime.Now)
+                            {
+                                <div class="card-header bg-secondary text-white py-1">
+                                    <small>Past Event</small>
+                                </div>
+                            }
+                            else if (evt.Start <= DateTime.Now.AddDays(7))
+                            {
+                                <div class="card-header bg-warning text-dark py-1">
+                                    <small>Coming Soon!</small>
+                                </div>
+                            }
+                            <div class="card-body">
+                                <h5 class="card-title">@evt.Name</h5>
+                                <p class="card-text text-muted">
+                                    <small>@GetEventTypeLabel(evt.Type)</small>
+                                </p>
+                                <p class="card-text">@(evt.Description.Length > 100 ? evt.Description.Substring(0, 100) + "..." :
+                                                            evt.Description)</p>
+                                <div class="mb-2">
+                                    <small class="text-muted">
+                                        <i class="bi bi-calendar-event"></i> @evt.Start.ToString("MMM dd, yyyy HH:mm")
+                                    </small>
+                                </div>
+                                <div class="mb-2">
+                                    <small class="text-muted">
+                                        <i class="bi bi-people"></i> Max @evt.MaxAttendees attendees
+                                    </small>
+                                </div>
+                            </div>
+                            <div class="card-footer bg-transparent">
+                                <a href="/events/@evt.Id" class="btn btn-sm btn-outline-primary">View Details</a>
+                                @if (AuthState.IsAdmin)
+                                {
+                                    <a href="/events/edit/@evt.Id" class="btn btn-sm btn-outline-secondary ms-2">Edit</a>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+</div>
+
+@code {
+    private List<EventDto>? events;
+    private List<EventDto>? filteredEvents;
+    private bool isLoading = true;
+
+    // Filter properties
+    private string searchTerm = "";
+    private string selectedType = "";
+    private string sortBy = "date";
+    private bool showOnlyUpcoming = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadEvents();
+    }
+
+    private async Task LoadEvents()
+    {
+        isLoading = true;
+        try
+        {
+            events = await ApiService.GetEventsAsync();
+            FilterEvents();
+        }
+        catch
+        {
+            // Handle error
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void FilterEvents()
+    {
+        if (events == null)
+        {
+            filteredEvents = null;
+            return;
+        }
+
+        var filtered = events.AsEnumerable();
+
+        // Filter by search term
+        if (!string.IsNullOrWhiteSpace(searchTerm))
+        {
+            var term = searchTerm.ToLower();
+            filtered = filtered.Where(e =>
+            e.Name.ToLower().Contains(term) ||
+            e.Description.ToLower().Contains(term));
+        }
+
+        // Filter by event type
+        if (!string.IsNullOrEmpty(selectedType) && Enum.TryParse<EventType>(selectedType, out var type))
+        {
+            filtered = filtered.Where(e => e.Type == type);
+        }
+
+        // Filter upcoming only
+        if (showOnlyUpcoming)
+        {
+            filtered = filtered.Where(e => e.Start >= DateTime.Now);
+        }
+
+        // Sort
+        filtered = sortBy switch
+        {
+            "date" => filtered.OrderBy(e => e.Start),
+            "date-desc" => filtered.OrderByDescending(e => e.Start),
+            "name" => filtered.OrderBy(e => e.Name),
+            "name-desc" => filtered.OrderByDescending(e => e.Name),
+            _ => filtered.OrderBy(e => e.Start)
+        };
+
+        filteredEvents = filtered.ToList();
+    }
+
+    private void ClearFilters()
+    {
+        searchTerm = "";
+        selectedType = "";
+        sortBy = "date";
+        showOnlyUpcoming = false;
+        FilterEvents();
+    }
+
+    private string GetEventTypeLabel(EventType type)
+    {
+        return type switch
+        {
+            EventType.Concert => "🎵 Concert",
+            EventType.Festival => "🎪 Festival",
+            EventType.Theatre => "🎭 Theatre",
+            EventType.Other => "📅 Other",
+            _ => type.ToString()
+        };
+    }
+}
+}

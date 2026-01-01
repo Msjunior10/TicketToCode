@@ -1,0 +1,204 @@
+@page "/events/create"
+@rendermode InteractiveServer
+@inject IApiService ApiService
+@inject AuthStateService AuthState
+@inject NavigationManager Navigation
+
+<PageTitle>Create Event - TicketToCode</PageTitle>
+
+@if (!AuthState.IsAdmin)
+{
+    <div class="container mt-4">
+        <div class="alert alert-warning">
+            <h4>Access Denied</h4>
+            <p>You must be an administrator to create events.</p>
+            <a href="/events" class="btn btn-primary">Back to Events</a>
+        </div>
+    </div>
+}
+else
+{
+    <div class="container mt-4">
+        <h2>Create New Event</h2>
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="alert alert-danger" role="alert">
+                @errorMessage
+            </div>
+        }
+
+        <EditForm Model="@eventModel" OnValidSubmit="@HandleSubmit">
+            <DataAnnotationsValidator />
+            <div class="card shadow">
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="name" class="form-label">Event Name *</label>
+                            <InputText id="name" class="form-control" @bind-Value="eventModel.Name" />
+                            <ValidationMessage For="@(() => eventModel.Name)" />
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="type" class="form-label">Event Type *</label>
+                            <InputSelect id="type" class="form-select" @bind-Value="eventModel.Type">
+                                <option value="@EventType.Concert">Concert</option>
+                                <option value="@EventType.Festival">Festival</option>
+                                <option value="@EventType.Theatre">Theatre</option>
+                                <option value="@EventType.Other">Other</option>
+                            </InputSelect>
+                            <ValidationMessage For="@(() => eventModel.Type)" />
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="description" class="form-label">Description</label>
+                        <InputTextArea id="description" class="form-control" rows="4" @bind-Value="eventModel.Description" />
+                        <ValidationMessage For="@(() => eventModel.Description)" />
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="start" class="form-label">Start Time *</label>
+                            <InputDate id="start" class="form-control" @bind-Value="eventModel.StartDate" />
+                            <input type="time" class="form-control mt-2" value="@eventModel.StartTimeString" @onchange="@((ChangeEventArgs e) => eventModel.StartTimeString = e.Value?.ToString() ?? string.Empty)" />
+                            <ValidationMessage For="@(() => eventModel.StartDate)" />
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="end" class="form-label">End Time *</label>
+                            <InputDate id="end" class="form-control" @bind-Value="eventModel.EndDate" />
+                            <input type="time" class="form-control mt-2" value="@eventModel.EndTimeString" @onchange="@((ChangeEventArgs e) => eventModel.EndTimeString = e.Value?.ToString() ?? string.Empty)" />
+                            <ValidationMessage For="@(() => eventModel.EndDate)" />
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="maxAttendees" class="form-label">Maximum Attendees *</label>
+                        <InputNumber id="maxAttendees" class="form-control" @bind-Value="eventModel.MaxAttendees" />
+                        <ValidationMessage For="@(() => eventModel.MaxAttendees)" />
+                    </div>
+
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary" disabled="@isLoading">
+                            @if (isLoading)
+                            {
+                                <span class="spinner-border spinner-border-sm me-2"></span>
+                            }
+                            Create Event
+                        </button>
+                        <a href="/events" class="btn btn-secondary">Cancel</a>
+                    </div>
+                </div>
+            </div>
+        </EditForm>
+    </div>
+}
+
+@code {
+    private EventFormModel eventModel = new();
+    private string? errorMessage;
+    private bool isLoading = false;
+
+    protected override void OnInitialized()
+    {
+        // Set default values
+        eventModel.StartDate = DateTime.Now.Date;
+        eventModel.StartTime = DateTime.Now.TimeOfDay;
+        eventModel.EndDate = DateTime.Now.Date.AddDays(1);
+        eventModel.EndTime = DateTime.Now.TimeOfDay;
+    }
+
+    private async Task HandleSubmit()
+    {
+        isLoading = true;
+        errorMessage = null;
+
+        try
+        {
+            var startDateTime = eventModel.StartDate.Date + eventModel.StartTime;
+            var endDateTime = eventModel.EndDate.Date + eventModel.EndTime;
+
+            if (endDateTime <= startDateTime)
+            {
+                errorMessage = "End time must be after start time";
+                isLoading = false;
+                return;
+            }
+
+            var request = new CreateEventRequest(
+                eventModel.Name,
+                eventModel.Description ?? string.Empty,
+                eventModel.Type,
+                startDateTime,
+                endDateTime,
+                eventModel.MaxAttendees
+            );
+
+            var result = await ApiService.CreateEventAsync(request);
+            if (result.HasValue)
+            {
+                Navigation.NavigateTo($"/events/{result.Value}");
+            }
+            else
+            {
+                errorMessage = "Failed to create event. Please try again.";
+            }
+        }
+        catch
+        {
+            errorMessage = "An error occurred while creating the event.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private class EventFormModel
+    {
+        [Required(ErrorMessage = "Event name is required")]
+        [MaxLength(200, ErrorMessage = "Event name cannot exceed 200 characters")]
+        public string Name { get; set; } = string.Empty;
+
+        [MaxLength(1000, ErrorMessage = "Description cannot exceed 1000 characters")]
+        public string? Description { get; set; }
+
+        [Required(ErrorMessage = "Event type is required")]
+        public EventType Type { get; set; } = EventType.Other;
+
+        [Required(ErrorMessage = "Start date is required")]
+        public DateTime StartDate { get; set; }
+
+        [Required(ErrorMessage = "Start time is required")]
+        public TimeSpan StartTime { get; set; }
+
+        public string StartTimeString
+        {
+            get => StartTime.ToString(@"hh\:mm");
+            set
+            {
+                if (TimeSpan.TryParse(value, out var time))
+                    StartTime = time;
+            }
+        }
+
+        [Required(ErrorMessage = "End date is required")]
+        public DateTime EndDate { get; set; }
+
+        [Required(ErrorMessage = "End time is required")]
+        public TimeSpan EndTime { get; set; }
+
+        public string EndTimeString
+        {
+            get => EndTime.ToString(@"hh\:mm");
+            set
+            {
+                if (TimeSpan.TryParse(value, out var time))
+                    EndTime = time;
+            }
+        }
+
+        [Required(ErrorMessage = "Maximum attendees is required")]
+        [Range(1, 100000, ErrorMessage = "Maximum attendees must be between 1 and 100,000")]
+        public int MaxAttendees { get; set; } = 100;
+    }
+}

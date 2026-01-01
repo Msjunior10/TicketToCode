@@ -1,0 +1,60 @@
+﻿@page "/"
+@rendermode InteractiveServer
+@inject AuthStateService AuthState
+
+<PageTitle>Home - TicketToCode</PageTitle>
+
+<div class="container mt-5">
+    <div class="row">
+        <div class="col-md-8 mx-auto text-center">
+            <h1 class="display-4 mb-4">Welcome to TicketToCode</h1>
+            <p class="lead mb-4">Your complete Event Management System</p>
+            
+            @if (AuthState.IsAuthenticated)
+            {
+                <div class="alert alert-success">
+                    <h4>Welcome back, @AuthState.Username!</h4>
+                    <p>You are logged in as: <strong>@AuthState.Role</strong></p>
+                </div>
+                <a href="/events" class="btn btn-primary btn-lg me-2">View Events</a>
+                @if (AuthState.IsAdmin)
+                {
+                    <a href="/events/create" class="btn btn-success btn-lg">Create Event</a>
+                }
+            }
+            else
+            {
+                <p class="mb-4">Please login or register to get started.</p>
+                <a href="/login" class="btn btn-primary btn-lg me-2">Login</a>
+                <a href="/register" class="btn btn-outline-primary btn-lg">Register</a>
+            }
+        </div>
+    </div>
+
+    <div class="row mt-5">
+        <div class="col-md-4">
+            <div class="card shadow-sm">
+                <div class="card-body text-center">
+                    <h3>🎵 Concerts</h3>
+                    <p>Manage and view concert events</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card shadow-sm">
+                <div class="card-body text-center">
+                    <h3>🎪 Festivals</h3>
+                    <p>Organize festival events</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card shadow-sm">
+                <div class="card-body text-center">
+                    <h3>🎭 Theatre</h3>
+                    <p>Schedule theatre performances</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

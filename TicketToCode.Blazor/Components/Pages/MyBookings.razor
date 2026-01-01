@@ -1,0 +1,175 @@
+@page "/my-bookings"
+@rendermode InteractiveServer
+@inject IApiService ApiService
+@inject AuthStateService AuthState
+@inject NavigationManager Navigation
+
+<PageTitle>My Bookings - TicketToCode</PageTitle>
+
+@if (!AuthState.IsAuthenticated)
+{
+    <div class="container mt-5">
+        <div class="alert alert-warning">
+            <h4><i class="bi bi-lock"></i> Login Required</h4>
+            <p>You need to be logged in to view your bookings.</p>
+            <a href="/login" class="btn btn-primary">Login</a>
+        </div>
+    </div>
+}
+else
+{
+    <div class="container mt-4">
+        <h2><i class="bi bi-ticket-perforated me-2"></i>My Bookings</h2>
+        <p class="text-muted">View and manage your event bookings</p>
+
+        @if (isLoading)
+        {
+            <div class="text-center py-5">
+                <div class="spinner-border text-primary" role="status">
+                    <span class="visually-hidden">Loading...</span>
+                </div>
+            </div>
+        }
+        else if (bookings == null || !bookings.Any())
+        {
+            <div class="alert alert-info">
+                <h5>No bookings yet</h5>
+                <p>You haven't booked any tickets yet.</p>
+                <a href="/events" class="btn btn-primary">Browse Events</a>
+            </div>
+        }
+        else
+        {
+            <div class="row">
+                @foreach (var booking in bookings)
+                {
+                    <div class="col-md-6 col-lg-4 mb-4">
+                        <div class="card h-100 shadow-sm @(booking.Status == "Cancelled" ? "border-secondary opacity-75" : "")">
+                            @if (booking.Status == "Cancelled")
+                            {
+                                <div class="card-header bg-secondary text-white py-1">
+                                    <small><i class="bi bi-x-circle"></i> Cancelled</small>
+                                </div>
+                            }
+                            else if (booking.EventDate < DateTime.Now)
+                            {
+                                <div class="card-header bg-secondary text-white py-1">
+                                    <small><i class="bi bi-clock-history"></i> Past Event</small>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="card-header bg-success text-white py-1">
+                                    <small><i class="bi bi-check-circle"></i> Confirmed</small>
+                                </div>
+                            }
+                            <div class="card-body">
+                                <h5 class="card-title">@booking.EventName</h5>
+                                <p class="text-muted mb-2">
+                                    <small>@booking.EventType</small>
+                                </p>
+                                <div class="mb-2">
+                                    <i class="bi bi-calendar-event text-primary"></i>
+                                    <strong>@booking.EventDate.ToString("MMM dd, yyyy HH:mm")</strong>
+                                </div>
+                                <div class="mb-2">
+                                    <i class="bi bi-ticket text-primary"></i>
+                                    <strong>@booking.NumberOfTickets</strong> ticket(s)
+                                </div>
+                                <div class="mb-2">
+                                    <small class="text-muted">
+                                        Booked on @booking.BookingDate.ToString("MMM dd, yyyy")
+                                    </small>
+                                </div>
+                            </div>
+                            <div class="card-footer bg-transparent">
+                                <a href="/events/@booking.EventId" class="btn btn-sm btn-outline-primary">
+                                    <i class="bi bi-eye"></i> View Event
+                                </a>
+                                @if (booking.Status == "Confirmed" && booking.EventDate > DateTime.Now)
+                                {
+                                    <button class="btn btn-sm btn-outline-danger ms-2" @onclick="() => ShowCancelConfirm(booking)">
+                                        <i class="bi bi-x-circle"></i> Cancel
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+
+    <!-- Cancel Confirmation Modal -->
+    @if (bookingToCancel != null)
+    {
+        <div class="modal fade show d-block" style="background-color: rgba(0,0,0,0.5);">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header bg-danger text-white">
+                        <h5 class="modal-title"><i class="bi bi-exclamation-triangle me-2"></i>Cancel Booking</h5>
+                        <button type="button" class="btn-close btn-close-white" @onclick="HideCancelConfirm"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p>Are you sure you want to cancel your booking for <strong>@bookingToCancel.EventName</strong>?</p>
+                        <p class="mb-0">
+                            <i class="bi bi-ticket"></i> @bookingToCancel.NumberOfTickets ticket(s)
+                        </p>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" @onclick="HideCancelConfirm">Keep Booking</button>
+                        <button type="button" class="btn btn-danger" @onclick="HandleCancel">
+                            <i class="bi bi-x-circle me-1"></i> Yes, Cancel Booking
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+}
+
+@code {
+    private List<BookingDto>? bookings;
+    private bool isLoading = true;
+    private BookingDto? bookingToCancel;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthState.IsAuthenticated && !string.IsNullOrEmpty(AuthState.Username))
+        {
+            await LoadBookings();
+        }
+    }
+
+    private async Task LoadBookings()
+    {
+        isLoading = true;
+        try
+        {
+            bookings = await ApiService.GetUserBookingsAsync(AuthState.Username!);
+        }
+        catch
+        {
+            // Handle error
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ShowCancelConfirm(BookingDto booking) => bookingToCancel = booking;
+    private void HideCancelConfirm() => bookingToCancel = null;
+
+    private async Task HandleCancel()
+    {
+        if (bookingToCancel == null) return;
+
+        var success = await ApiService.CancelBookingAsync(bookingToCancel.Id);
+        if (success)
+        {
+            await LoadBookings();
+        }
+        bookingToCancel = null;
+    }
+}

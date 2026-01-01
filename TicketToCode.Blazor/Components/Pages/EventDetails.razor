@@ -1,0 +1,517 @@
+@page "/events/{Id:int}"
+@rendermode InteractiveServer
+@inject IApiService ApiService
+@inject AuthStateService AuthState
+@inject NavigationManager Navigation
+
+<PageTitle>@(evt?.Name ?? "Event Details") - TicketToCode</PageTitle>
+
+@if (!AuthState.IsAuthenticated)
+{
+    <div class="container mt-5">
+        <div class="alert alert-warning">
+            <h4><i class="bi bi-lock"></i> Login Required</h4>
+            <p>You need to be logged in to view event details.</p>
+            <a href="/login" class="btn btn-primary">Login</a>
+            <a href="/register" class="btn btn-outline-secondary ms-2">Register</a>
+        </div>
+    </div>
+}
+else
+{
+    <div class="container mt-4">
+        @if (isLoading)
+        {
+            <div class="text-center py-5">
+                <div class="spinner-border text-primary" role="status">
+                    <span class="visually-hidden">Loading...</span>
+                </div>
+                <p class="mt-2 text-muted">Loading event details...</p>
+            </div>
+        }
+        else if (evt == null)
+        {
+            <div class="alert alert-warning">
+                <h4>Event not found</h4>
+                <p>The event you're looking for doesn't exist.</p>
+                <a href="/events" class="btn btn-primary">Back to Events</a>
+            </div>
+        }
+        else
+        {
+            <!-- Breadcrumb -->
+            <nav aria-label="breadcrumb" class="mb-3">
+                <ol class="breadcrumb">
+                    <li class="breadcrumb-item"><a href="/">Home</a></li>
+                    <li class="breadcrumb-item"><a href="/events">Events</a></li>
+                    <li class="breadcrumb-item active" aria-current="page">@evt.Name</li>
+                </ol>
+            </nav>
+
+            <div class="row">
+                <!-- Main Event Info -->
+                <div class="col-lg-8">
+                    <div class="card shadow mb-4">
+                        <!-- Event Header with Status -->
+                        <div class="card-header @GetHeaderClass()">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                    <h2 class="mb-1">@evt.Name</h2>
+                                    <span class="badge bg-light text-dark fs-6">@GetEventTypeLabel(evt.Type)</span>
+                                </div>
+                                <div>
+                                    @if (IsEventPast())
+                                    {
+                                        <span class="badge bg-secondary fs-6">Past Event</span>
+                                    }
+                                    else if (IsEventToday())
+                                    {
+                                        <span class="badge bg-danger fs-6">Today!</span>
+                                    }
+                                    else if (IsEventSoon())
+                                    {
+                                        <span class="badge bg-warning text-dark fs-6">Coming Soon</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-success fs-6">Upcoming</span>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="card-body">
+                            <!-- Description -->
+                            <div class="mb-4">
+                                <h5 class="text-primary"><i class="bi bi-info-circle me-2"></i>About this Event</h5>
+                                <p class="lead">@evt.Description</p>
+                            </div>
+
+                            <hr />
+
+                            <!-- Date & Time Section -->
+                            <div class="mb-4">
+                                <h5 class="text-primary"><i class="bi bi-calendar-event me-2"></i>Date & Time</h5>
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <div class="card bg-light mb-2">
+                                            <div class="card-body py-2">
+                                                <small class="text-muted">Start</small>
+                                                <p class="mb-0 fw-bold">
+                                                    <i class="bi bi-play-circle text-success me-1"></i>
+                                                    @evt.Start.ToString("dddd, MMMM dd, yyyy")
+                                                </p>
+                                                <p class="mb-0 text-muted">@evt.Start.ToString("HH:mm")</p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <div class="card bg-light mb-2">
+                                            <div class="card-body py-2">
+                                                <small class="text-muted">End</small>
+                                                <p class="mb-0 fw-bold">
+                                                    <i class="bi bi-stop-circle text-danger me-1"></i>
+                                                    @evt.End.ToString("dddd, MMMM dd, yyyy")
+                                                </p>
+                                                <p class="mb-0 text-muted">@evt.End.ToString("HH:mm")</p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <hr />
+
+                            <!-- Attendees Section -->
+                            <div class="mb-4">
+                                <h5 class="text-primary"><i class="bi bi-people me-2"></i>Attendance</h5>
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <div class="d-flex align-items-center">
+                                            <div class="display-6 text-primary me-3">@evt.MaxAttendees</div>
+                                            <div>
+                                                <small class="text-muted">Maximum</small>
+                                                <p class="mb-0">Attendees allowed</p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Footer with Actions -->
+                        <div class="card-footer bg-white">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <a href="/events" class="btn btn-outline-secondary">
+                                    <i class="bi bi-arrow-left me-1"></i> Back to Events
+                                </a>
+                                <div>
+                                    @if (AuthState.IsAdmin)
+                                    {
+                                        <a href="/events/edit/@evt.Id" class="btn btn-primary">
+                                            <i class="bi bi-pencil me-1"></i> Edit
+                                        </a>
+                                        <button class="btn btn-danger ms-2" @onclick="ShowDeleteConfirm">
+                                            <i class="bi bi-trash me-1"></i> Delete
+                                        </button>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Sidebar -->
+                <div class="col-lg-4">
+                    <!-- Quick Info Card -->
+                    <div class="card shadow mb-4">
+                        <div class="card-header bg-primary text-white">
+                            <h5 class="mb-0"><i class="bi bi-lightning me-2"></i>Quick Info</h5>
+                        </div>
+                        <ul class="list-group list-group-flush">
+                            <li class="list-group-item d-flex justify-content-between">
+                                <span><i class="bi bi-clock me-2"></i>Duration</span>
+                                <strong>@GetDuration(evt.Start, evt.End)</strong>
+                            </li>
+                            <li class="list-group-item d-flex justify-content-between">
+                                <span><i class="bi bi-calendar-check me-2"></i>Days Until</span>
+                                <strong>@GetDaysUntil()</strong>
+                            </li>
+                            <li class="list-group-item d-flex justify-content-between">
+                                <span><i class="bi bi-tag me-2"></i>Category</span>
+                                <strong>@evt.Type.ToString()</strong>
+                            </li>
+                            <li class="list-group-item d-flex justify-content-between">
+                                <span><i class="bi bi-people me-2"></i>Capacity</span>
+                                <strong>@evt.MaxAttendees</strong>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <!-- Countdown Card (if upcoming) -->
+                    @if (!IsEventPast())
+                    {
+                        <div class="card shadow mb-4 border-primary">
+                            <div class="card-body text-center">
+                                <h5 class="text-primary">Event Starts In</h5>
+                                <div class="row">
+                                    <div class="col-4">
+                                        <div class="display-6 text-primary">@GetCountdown().Days</div>
+                                        <small class="text-muted">Days</small>
+                                    </div>
+                                    <div class="col-4">
+                                        <div class="display-6 text-primary">@GetCountdown().Hours</div>
+                                        <small class="text-muted">Hours</small>
+                                    </div>
+                                    <div class="col-4">
+                                        <div class="display-6 text-primary">@GetCountdown().Minutes</div>
+                                        <small class="text-muted">Minutes</small>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    }
+
+                    <!-- Share Section -->
+                    <div class="card shadow mb-4">
+                        <div class="card-body">
+                            <h6 class="text-muted mb-3"><i class="bi bi-share me-2"></i>Share this event</h6>
+                            <div class="d-grid gap-2">
+                                <button class="btn btn-outline-primary btn-sm" @onclick="CopyLink">
+                                    <i class="bi bi-link-45deg me-1"></i> Copy Link
+                                </button>
+                            </div>
+                            @if (linkCopied)
+                            {
+                                <small class="text-success mt-2 d-block text-center">
+                                    <i class="bi bi-check-circle"></i> Link copied!
+                                </small>
+                            }
+                        </div>
+                    </div>
+
+                    <!-- Book Tickets Card -->
+                    @if (!IsEventPast())
+                    {
+                        <div class="card shadow border-success">
+                            <div class="card-header bg-success text-white">
+                                <h5 class="mb-0"><i class="bi bi-ticket-perforated me-2"></i>Book Tickets</h5>
+                            </div>
+                            <div class="card-body">
+                                @if (availability != null)
+                                {
+                                    <div class="mb-3">
+                                        <div class="d-flex justify-content-between mb-2">
+                                            <span>Available tickets:</span>
+                                            <strong class="@(availability.AvailableTickets > 0 ? "text-success" : "text-danger")">
+                                                @availability.AvailableTickets / @availability.MaxAttendees
+                                            </strong>
+                                        </div>
+                                        <div class="progress" style="height: 10px;">
+                                            @{
+                                                var percentage = availability.MaxAttendees > 0
+                                                ? (int)((double)availability.BookedTickets / availability.MaxAttendees * 100)
+                                                : 0;
+                                            }
+                                            <div class="progress-bar bg-success" style="width: @percentage%"></div>
+                                        </div>
+                                        <small class="text-muted">@availability.BookedTickets tickets booked</small>
+                                    </div>
+
+                                    @if (availability.AvailableTickets > 0)
+                                    {
+                                        <div class="mb-3">
+                                            <label class="form-label">Number of tickets</label>
+                                            <select class="form-select" @bind="numberOfTickets">
+                                                @for (int i = 1; i <= Math.Min(10, availability.AvailableTickets); i++)
+                                                {
+                                                    <option value="@i">@i ticket(s)</option>
+                                                }
+                                            </select>
+                                        </div>
+
+                                        @if (!string.IsNullOrEmpty(bookingError))
+                                        {
+                                            <div class="alert alert-danger py-2 mb-3">
+                                                <small>@bookingError</small>
+                                            </div>
+                                        }
+
+                                        @if (bookingSuccess)
+                                        {
+                                            <div class="alert alert-success py-2 mb-3">
+                                                <small><i class="bi bi-check-circle"></i> Booking confirmed!</small>
+                                            </div>
+                                        }
+
+                                        <div class="d-grid">
+                                            <button class="btn btn-success" @onclick="HandleBooking" disabled="@isBooking">
+                                                @if (isBooking)
+                                                {
+                                                    <span class="spinner-border spinner-border-sm me-2"></span>
+                                                }
+                                                <i class="bi bi-cart-plus me-1"></i> Book Now
+                                            </button>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="alert alert-warning mb-0">
+                                            <i class="bi bi-exclamation-triangle"></i> This event is sold out!
+                                        </div>
+                                    }
+                                }
+                                else
+                                {
+                                    <div class="text-center">
+                                        <div class="spinner-border spinner-border-sm" role="status"></div>
+                                        <small class="ms-2">Loading availability...</small>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="card shadow border-secondary">
+                            <div class="card-body text-center text-muted">
+                                <i class="bi bi-calendar-x display-4"></i>
+                                <p class="mt-2 mb-0">This event has already passed</p>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <!-- Delete Confirmation Modal -->
+            @if (showDeleteConfirm)
+            {
+                <div class="modal fade show d-block" style="background-color: rgba(0,0,0,0.5);">
+                    <div class="modal-dialog modal-dialog-centered">
+                        <div class="modal-content">
+                            <div class="modal-header bg-danger text-white">
+                                <h5 class="modal-title"><i class="bi bi-exclamation-triangle me-2"></i>Confirm Delete</h5>
+                                <button type="button" class="btn-close btn-close-white" @onclick="HideDeleteConfirm"></button>
+                            </div>
+                            <div class="modal-body">
+                                <p>Are you sure you want to delete <strong>@evt.Name</strong>?</p>
+                                <p class="text-danger mb-0"><small>This action cannot be undone.</small></p>
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-secondary" @onclick="HideDeleteConfirm">Cancel</button>
+                                <button type="button" class="btn btn-danger" @onclick="HandleDelete">
+                                    <i class="bi bi-trash me-1"></i> Yes, Delete
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        }
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private EventDto? evt;
+    private bool isLoading = true;
+    private bool showDeleteConfirm = false;
+    private bool linkCopied = false;
+
+    // Booking properties
+    private AvailabilityDto? availability;
+    private int numberOfTickets = 1;
+    private bool isBooking = false;
+    private string? bookingError;
+    private bool bookingSuccess = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadEvent();
+        await LoadAvailability();
+    }
+
+    private async Task LoadEvent()
+    {
+        isLoading = true;
+        try
+        {
+            evt = await ApiService.GetEventAsync(Id);
+        }
+        catch
+        {
+            // Handle error
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task LoadAvailability()
+    {
+        try
+        {
+            availability = await ApiService.GetEventAvailabilityAsync(Id);
+        }
+        catch
+        {
+            // Handle error
+        }
+    }
+
+    private async Task HandleBooking()
+    {
+        if (evt == null || !AuthState.IsAuthenticated || string.IsNullOrEmpty(AuthState.Username))
+        {
+            bookingError = "You must be logged in to book tickets";
+            return;
+        }
+
+        isBooking = true;
+        bookingError = null;
+        bookingSuccess = false;
+
+        try
+        {
+            var result = await ApiService.CreateBookingAsync(Id, numberOfTickets, AuthState.Username);
+            if (result != null)
+            {
+                bookingSuccess = true;
+                await LoadAvailability(); // Refresh availability
+                await Task.Delay(2000);
+                bookingSuccess = false;
+            }
+            else
+            {
+                bookingError = "Failed to book tickets. Please try again.";
+            }
+        }
+        catch
+        {
+            bookingError = "An error occurred while booking.";
+        }
+        finally
+        {
+            isBooking = false;
+        }
+    }
+
+    private void ShowDeleteConfirm() => showDeleteConfirm = true;
+    private void HideDeleteConfirm() => showDeleteConfirm = false;
+
+    private async Task HandleDelete()
+    {
+        if (evt == null) return;
+
+        if (await ApiService.DeleteEventAsync(Id))
+        {
+            Navigation.NavigateTo("/events");
+        }
+        showDeleteConfirm = false;
+    }
+
+    private async Task CopyLink()
+    {
+        // Note: In a real app, you'd use JavaScript interop to copy to clipboard
+        linkCopied = true;
+        await Task.Delay(2000);
+        linkCopied = false;
+    }
+
+    private string GetHeaderClass()
+    {
+        if (IsEventPast()) return "bg-secondary text-white";
+        if (IsEventToday()) return "bg-danger text-white";
+        if (IsEventSoon()) return "bg-warning text-dark";
+        return "bg-primary text-white";
+    }
+
+    private bool IsEventPast() => evt?.Start < DateTime.Now;
+    private bool IsEventToday() => evt?.Start.Date == DateTime.Today;
+    private bool IsEventSoon() => evt?.Start <= DateTime.Now.AddDays(7) && evt?.Start > DateTime.Now;
+
+    private string GetDaysUntil()
+    {
+        if (evt == null) return "-";
+        var days = (evt.Start.Date - DateTime.Today).Days;
+        if (days < 0) return "Past";
+        if (days == 0) return "Today";
+        if (days == 1) return "Tomorrow";
+        return $"{days} days";
+    }
+
+    private TimeSpan GetCountdown()
+    {
+        if (evt == null) return TimeSpan.Zero;
+        var diff = evt.Start - DateTime.Now;
+        return diff > TimeSpan.Zero ? diff : TimeSpan.Zero;
+    }
+
+    private string GetEventTypeLabel(EventType type)
+    {
+        return type switch
+        {
+            EventType.Concert => "🎵 Concert",
+            EventType.Festival => "🎪 Festival",
+            EventType.Theatre => "🎭 Theatre",
+            EventType.Other => "📅 Other",
+            _ => type.ToString()
+        };
+    }
+
+    private string GetDuration(DateTime start, DateTime end)
+    {
+        var duration = end - start;
+        if (duration.TotalDays >= 1)
+        {
+            var days = (int)duration.TotalDays;
+            var hours = duration.Hours;
+            return hours > 0 ? $"{days}d {hours}h" : $"{days} day(s)";
+        }
+        if (duration.TotalHours >= 1)
+            return $"{(int)duration.TotalHours}h {duration.Minutes}m";
+        return $"{(int)duration.TotalMinutes} minutes";
+    }
+}
+}
